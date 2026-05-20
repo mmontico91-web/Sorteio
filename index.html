@@ -266,7 +266,7 @@
 ═══════════════════════════════════════════════════════════ -->
 <script>
   const FIREBASE_URL = "https://sorteador-72407-default-rtdb.firebaseio.com";
-  const SITE_URL     = "COLE_URL_DO_GITHUB_PAGES_AQUI";
+  const SITE_URL     = "https://mmontico91-web.github.io/Sorteio";
 </script>
 
 <!-- ── Setup Warning ── -->
@@ -309,7 +309,7 @@
         <div class="cycling-name" id="cycling-name">–</div>
       </div>
       <div id="state-winner" class="winner-wrap" style="display:none">
-        <div class="winner-badge">🏆 &nbsp;Vencedor do Sorteio</div>
+        <div class="winner-badge" id="winner-badge">🏆 &nbsp;Vencedor do Sorteio</div>
         <div class="winner-name" id="winner-name">–</div>
       </div>
 
@@ -385,12 +385,29 @@ const db = {
     if (!data) return [];
     return Object.values(data);
   },
+  // Retorna { key: name } para poder deletar pelo key
+  async getWithKeys() {
+    const r = await fetch(FIREBASE_URL + "/participants.json");
+    const data = await r.json();
+    if (!data) return {};
+    return data;
+  },
   async add(name) {
     await fetch(FIREBASE_URL + "/participants.json", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(name)
     });
+  },
+  // Remove um participante específico pelo nome
+  async remove(name) {
+    const data = await this.getWithKeys();
+    for (const [key, val] of Object.entries(data)) {
+      if (val === name) {
+        await fetch(FIREBASE_URL + "/participants/" + key + ".json", { method: "DELETE" });
+        break;
+      }
+    }
   },
   async clear() {
     await fetch(FIREBASE_URL + "/participants.json", { method: "DELETE" });
@@ -546,10 +563,15 @@ function startDraw() {
   step(90);
 }
 
+let drawCount = 0;
+let winners = [];
+
 function finishDraw() {
   const winner = participants[Math.floor(Math.random() * participants.length)];
   currentWinner = winner;
   isDrawing = false;
+  drawCount++;
+  winners.push(winner);
 
   document.getElementById("state-cycling").style.display = "none";
   document.getElementById("state-winner").style.display = "block";
@@ -557,10 +579,15 @@ function finishDraw() {
   document.getElementById("winner-name").style.fontSize =
     winner.length > 22 ? "32px" : winner.length > 15 ? "42px" : "54px";
 
-  document.getElementById("btn-draw").disabled = false;
-  document.getElementById("btn-draw").textContent = "🎲  Sortear Novamente";
+  // Mostra número do sorteio
+  document.getElementById("winner-badge").textContent = `🏆  ${drawCount}º Sorteado`;
 
-  renderDisplay();
+  document.getElementById("btn-draw").disabled = false;
+  document.getElementById("btn-draw").textContent = "🎲  Próximo Sorteio";
+
+  // Remove vencedor da lista no Firebase
+  db.remove(winner).then(() => loadParticipants());
+
   launchConfetti();
 }
 
@@ -569,8 +596,11 @@ async function resetAll() {
   currentWinner = null;
   isDrawing = false;
   participants = [];
+  drawCount = 0;
+  winners = [];
   document.getElementById("state-winner").style.display = "none";
   document.getElementById("state-idle").style.display = "block";
+  document.getElementById("winner-badge").textContent = "🏆 \u00a0Vencedor do Sorteio";
   try { await db.clear(); } catch {}
   renderDisplay();
 }
