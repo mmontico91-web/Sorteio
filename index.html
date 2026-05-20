@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Teletex — Sorteio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      background: #0a0a0a;
+      color: #fff;
+      font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: #111; }
+    ::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+
+    /* ── Animations ── */
+    @keyframes fadeUp   { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes slideIn  { from { transform: translateX(40px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes pulse    { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+    @keyframes spin     { to { transform: rotate(360deg); } }
+    @keyframes cycleFlip{ from { transform: rotateX(90deg); opacity: 0; } to { transform: rotateX(0); opacity: 1; } }
+    @keyframes winnerIn { 0% { transform: scale(.55); opacity: 0; } 65% { transform: scale(1.06); } 100% { transform: scale(1); opacity: 1; } }
+    @keyframes glow     { 0%,100% { box-shadow: 0 0 28px #FFD70055; } 50% { box-shadow: 0 0 60px #FFD700bb; } }
+    @keyframes conffall { 0% { transform: translateY(-10px) rotate(0); opacity: 1; } 100% { transform: translateY(105vh) rotate(800deg); opacity: 0; } }
+    @keyframes successPop { 0%{transform:scale(.5);opacity:0} 65%{transform:scale(1.12)} 100%{transform:scale(1);opacity:1} }
+
+    /* ── Screens ── */
+    #screen-display, #screen-register { display: none; min-height: 100vh; }
+
+    /* ── Header ── */
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 40px;
+      background: #0d0d0d;
+      border-bottom: 1px solid #1c1c1c;
+    }
+    .header-logo img { height: 46px; display: block; }
+    .header-tag {
+      font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: #3a3a3a;
+    }
+
+    /* ── Display layout ── */
+    .display-body {
+      display: grid;
+      grid-template-columns: 1fr 290px;
+      height: calc(100vh - 83px);
+    }
+
+    /* ── Left panel ── */
+    .left-panel {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 40px; gap: 28px;
+      border-right: 1px solid #161616;
+    }
+    .counter-num {
+      font-family: 'Sora', sans-serif;
+      font-size: 96px; font-weight: 800; line-height: 1;
+      color: #1c1c1c;
+      transition: color .6s ease;
+    }
+    .counter-num.active { color: #fff; }
+    .counter-label {
+      font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: #333;
+      margin-top: 4px; text-align: center;
+    }
+    .idle-msg { color: #2a2a2a; font-size: 17px; }
+
+    /* cycling name */
+    .cycling-name {
+      font-family: 'Sora', sans-serif;
+      font-size: 52px; font-weight: 800;
+      text-align: center;
+      animation: cycleFlip .13s ease forwards;
+      color: #fff;
+    }
+
+    /* winner */
+    .winner-wrap { text-align: center; animation: winnerIn .5s cubic-bezier(.34,1.56,.64,1) forwards; }
+    .winner-badge {
+      font-size: 11px; letter-spacing: 3px; text-transform: uppercase;
+      color: #FFD700; margin-bottom: 14px;
+    }
+    .winner-name {
+      font-family: 'Sora', sans-serif; font-weight: 800;
+      background: linear-gradient(135deg, #FFD700, #FF8C00);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      padding: 10px 30px;
+      border: 2px solid #FFD70033; border-radius: 16px;
+      animation: glow 2s ease infinite;
+      display: inline-block;
+    }
+
+    /* buttons */
+    .btn-draw {
+      background: linear-gradient(135deg, #FFD700, #FF8C00);
+      color: #0a0a0a; border: none; border-radius: 14px;
+      padding: 17px 46px; font-size: 19px; font-weight: 800;
+      cursor: pointer; font-family: inherit; letter-spacing: .3px;
+      transition: transform .15s, box-shadow .15s;
+    }
+    .btn-draw:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 32px #FFD70055; }
+    .btn-draw:disabled { opacity: .38; cursor: not-allowed; }
+    .btn-reset {
+      background: transparent; color: #444; border: 1px solid #2a2a2a;
+      border-radius: 10px; padding: 10px 22px; font-size: 13px;
+      cursor: pointer; font-family: inherit; transition: color .2s, border-color .2s;
+    }
+    .btn-reset:hover { color: #fff; border-color: #555; }
+    .btn-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
+
+    /* ── Right panel ── */
+    .right-panel {
+      display: flex; flex-direction: column;
+      background: #0d0d0d;
+      overflow: hidden;
+    }
+    .qr-section {
+      padding: 22px 18px;
+      border-bottom: 1px solid #161616;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .qr-label { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #444; }
+    .qr-box { background: #fff; border-radius: 10px; padding: 7px; }
+    .qr-status {
+      display: flex; align-items: center; gap: 7px;
+      background: #161616; border-radius: 8px; padding: 5px 12px;
+    }
+    .dot-live { width: 7px; height: 7px; background: #22c55e; border-radius: 50%; animation: pulse 1.5s ease infinite; }
+    .qr-status-text { font-size: 11px; color: #555; }
+
+    .list-header { padding: 14px 18px 6px; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #2a2a2a; }
+    .list-body { flex: 1; overflow-y: auto; padding: 0 10px 12px; }
+    .list-empty { color: #1e1e1e; font-size: 13px; padding: 18px 8px; }
+    .name-item {
+      display: flex; align-items: center; gap: 9px;
+      background: #141414; border: 1px solid #1e1e1e; border-radius: 8px;
+      padding: 9px 13px; margin-bottom: 5px;
+      animation: slideIn .3s ease forwards;
+    }
+    .name-num {
+      width: 20px; height: 20px; border-radius: 5px;
+      background: #222; color: #444;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 700; flex-shrink: 0;
+    }
+    .name-text { font-size: 13px; color: #aaa; }
+    .name-text.winner { color: #FFD700; font-weight: 700; }
+
+    /* ── Confetti ── */
+    #confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 200; }
+    .conf-particle { position: absolute; top: -12px; border-radius: 2px; }
+
+    /* ── Register screen ── */
+    #screen-register {
+      flex-direction: column; align-items: center;
+    }
+    .reg-header {
+      width: 100%; background: #0d0d0d; border-bottom: 1px solid #1c1c1c;
+      padding: 20px 24px; display: flex; justify-content: center;
+    }
+    .reg-header img { height: 42px; display: block; }
+    .reg-body {
+      flex: 1; width: 100%; max-width: 460px;
+      padding: 36px 24px;
+      display: flex; flex-direction: column; gap: 22px;
+      animation: fadeUp .4s ease forwards;
+    }
+    .reg-title { font-family: 'Sora', sans-serif; font-size: 26px; font-weight: 800; margin-bottom: 6px; }
+    .reg-subtitle { color: #555; font-size: 15px; line-height: 1.55; }
+    .reg-input {
+      width: 100%; background: #111; border: 1.5px solid #222;
+      color: #fff; border-radius: 12px; padding: 17px 20px;
+      font-size: 18px; font-family: inherit; outline: none;
+      transition: border-color .2s;
+    }
+    .reg-input:focus { border-color: #FFD700; }
+    .reg-input::placeholder { color: #2a2a2a; }
+    .reg-error { color: #f87171; font-size: 13px; padding-left: 2px; }
+    .btn-register {
+      width: 100%; background: linear-gradient(135deg, #FFD700, #FF8C00);
+      color: #0a0a0a; border: none; border-radius: 12px;
+      padding: 18px; font-size: 18px; font-weight: 800;
+      cursor: pointer; font-family: inherit;
+      transition: transform .15s, opacity .15s;
+    }
+    .btn-register:hover:not(:disabled) { transform: translateY(-2px); }
+    .btn-register:disabled { opacity: .45; cursor: not-allowed; }
+
+    /* success state */
+    .success-wrap {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 18px; text-align: center;
+      animation: successPop .5s cubic-bezier(.34,1.56,.64,1) forwards;
+    }
+    .success-emoji { font-size: 72px; line-height: 1; }
+    .success-title { font-family: 'Sora', sans-serif; font-size: 26px; font-weight: 800; }
+    .success-msg { color: #666; line-height: 1.6; max-width: 280px; }
+    .success-msg strong { color: #FFD700; }
+    .success-card {
+      background: #111; border: 1px solid #1e1e1e; border-radius: 12px;
+      padding: 13px 24px; color: #444; font-size: 14px;
+    }
+
+    /* ── Setup warning ── */
+    #setup-warning {
+      display: none;
+      position: fixed; inset: 0; background: #0a0a0aee;
+      z-index: 500; align-items: center; justify-content: center; padding: 24px;
+    }
+    .warning-box {
+      background: #111; border: 1px solid #FFD70055; border-radius: 16px;
+      padding: 36px; max-width: 500px; width: 100%;
+    }
+    .warning-box h2 { font-family: 'Sora', sans-serif; font-size: 22px; margin-bottom: 16px; color: #FFD700; }
+    .warning-box p { color: #888; line-height: 1.7; margin-bottom: 12px; font-size: 14px; }
+    .warning-box ol { color: #aaa; line-height: 2; font-size: 14px; padding-left: 20px; }
+    .warning-box code {
+      background: #1e1e1e; padding: 2px 8px; border-radius: 4px; color: #FFD700; font-size: 13px;
+    }
+
+    /* mobile adjustments */
+    @media (max-width: 640px) {
+      .header { padding: 14px 20px; }
+      .header-logo img { height: 36px; }
+      .display-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+      .left-panel { border-right: none; border-bottom: 1px solid #161616; padding: 28px 20px; gap: 20px; }
+      .right-panel { height: auto; }
+      .counter-num { font-size: 72px; }
+      .cycling-name { font-size: 36px; }
+      .btn-draw { padding: 15px 36px; font-size: 17px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════
+  ⚙️  CONFIGURAÇÃO — preencha as duas variáveis abaixo:
+
+  FIREBASE_URL → URL do seu Realtime Database no Firebase
+    Ex: "https://meu-projeto-default-rtdb.firebaseio.com"
+
+  SITE_URL → URL do GitHub Pages onde você hospedou o arquivo
+    Ex: "https://seuusuario.github.io/sorteio"
+    (sem barra no final)
+
+  Passos Firebase (gratuito):
+  1. console.firebase.google.com → Criar projeto
+  2. Build → Realtime Database → Criar banco → Modo de teste
+  3. Copie a URL e cole em FIREBASE_URL
+
+  Passos GitHub Pages:
+  1. Crie um repositório no GitHub
+  2. Suba este arquivo como index.html
+  3. Settings → Pages → Branch: main → Save
+  4. Cole a URL gerada em SITE_URL
+═══════════════════════════════════════════════════════════ -->
+<script>
+  const FIREBASE_URL = "https://sorteador-72407-default-rtdb.firebaseio.com";
+  const SITE_URL     = "COLE_URL_DO_GITHUB_PAGES_AQUI";
+</script>
+
+<!-- ── Setup Warning ── -->
+<div id="setup-warning">
+  <div class="warning-box">
+    <h2>⚙️ Configure o Firebase</h2>
+    <p>Para o sorteio funcionar em tempo real entre dispositivos, você precisa conectar um banco de dados gratuito:</p>
+    <ol>
+      <li>Acesse <code>console.firebase.google.com</code></li>
+      <li>Crie um projeto gratuito</li>
+      <li>Vá em <strong>Build → Realtime Database</strong></li>
+      <li>Crie o banco em <strong>Modo de teste</strong></li>
+      <li>Copie a URL e cole no arquivo HTML onde diz <code>COLE_SUA_URL_AQUI</code></li>
+    </ol>
+    <br>
+    <p style="font-size:13px;color:#555">Essa configuração leva ~3 minutos e é totalmente gratuita.</p>
+  </div>
+</div>
+
+<!-- ══════════════════════════════ DISPLAY SCREEN ══════════════════════════════ -->
+<div id="screen-display">
+  <header class="header">
+    <div class="header-logo">
+      <img src="https://www.teletex.com.br/wp-content/uploads/2025/03/logo_teletex_branca.png" alt="Teletex">
+    </div>
+    <div class="header-tag">Sistema de Sorteio</div>
+  </header>
+
+  <div class="display-body">
+    <!-- Left -->
+    <div class="left-panel">
+      <div style="text-align:center">
+        <div class="counter-num" id="counter">0</div>
+        <div class="counter-label" id="counter-label">participantes</div>
+      </div>
+
+      <div id="state-idle" class="idle-msg">Aguardando inscrições…</div>
+      <div id="state-ready" class="idle-msg" style="display:none;color:#3a3a3a">Pronto para sortear!</div>
+      <div id="state-cycling" style="display:none">
+        <div class="cycling-name" id="cycling-name">–</div>
+      </div>
+      <div id="state-winner" class="winner-wrap" style="display:none">
+        <div class="winner-badge">🏆 &nbsp;Vencedor do Sorteio</div>
+        <div class="winner-name" id="winner-name">–</div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-draw" id="btn-draw" onclick="startDraw()" disabled>
+          🎲 &nbsp;Iniciar Sorteio
+        </button>
+        <button class="btn-reset" id="btn-reset" onclick="resetAll()" style="display:none">
+          Limpar tudo
+        </button>
+      </div>
+    </div>
+
+    <!-- Right -->
+    <div class="right-panel">
+      <div class="qr-section">
+        <div class="qr-label">Escaneie para participar</div>
+        <div class="qr-box" id="qr-container"></div>
+        <div class="qr-status">
+          <div class="dot-live"></div>
+          <span class="qr-status-text" id="qr-status-text">Aguardando…</span>
+        </div>
+      </div>
+      <div class="list-header">Participantes</div>
+      <div class="list-body" id="names-list">
+        <div class="list-empty">Nenhum inscrito ainda</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════ REGISTER SCREEN ══════════════════════════════ -->
+<div id="screen-register" style="display:none">
+  <div class="reg-header">
+    <img src="https://www.teletex.com.br/wp-content/uploads/2025/03/logo_teletex_branca.png" alt="Teletex">
+  </div>
+  <div class="reg-body" id="reg-form-wrap">
+    <div>
+      <div class="reg-title">Participar do Sorteio</div>
+      <div class="reg-subtitle">Insira seu nome para entrar no sorteio da Teletex. Boa sorte! 🎲</div>
+    </div>
+    <input class="reg-input" id="reg-input" type="text" placeholder="Seu nome completo"
+      maxlength="60" autocomplete="off" onkeydown="if(event.key==='Enter')submitName()">
+    <div class="reg-error" id="reg-error" style="display:none"></div>
+    <button class="btn-register" id="btn-register" onclick="submitName()">
+      Quero Participar →
+    </button>
+  </div>
+  <div class="success-wrap" id="reg-success" style="display:none">
+    <div class="success-emoji">🎉</div>
+    <div class="success-title">Você está na lista!</div>
+    <div class="success-msg"><strong id="success-name"></strong>, sua inscrição foi registrada com sucesso. Aguarde o sorteio!</div>
+    <div class="success-card">Boa sorte! 🍀</div>
+  </div>
+</div>
+
+<!-- ── Confetti container ── -->
+<div id="confetti"></div>
+
+<!-- ══════════════════════════════ LOGIC ══════════════════════════════ -->
+<script>
+/* ── State ── */
+let participants = [];
+let currentWinner = null;
+let isDrawing = false;
+let pollInterval = null;
+
+/* ── Firebase REST API ── */
+const db = {
+  async get() {
+    const r = await fetch(FIREBASE_URL + "/participants.json");
+    const data = await r.json();
+    if (!data) return [];
+    return Object.values(data);
+  },
+  async add(name) {
+    await fetch(FIREBASE_URL + "/participants.json", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(name)
+    });
+  },
+  async clear() {
+    await fetch(FIREBASE_URL + "/participants.json", { method: "DELETE" });
+  }
+};
+
+/* ── Route ── */
+function init() {
+  const isFirebaseOk = FIREBASE_URL && FIREBASE_URL !== "COLE_SUA_URL_AQUI";
+  const isSiteOk     = SITE_URL && SITE_URL !== "COLE_URL_DO_GITHUB_PAGES_AQUI";
+
+  const mode = new URLSearchParams(window.location.search).get("mode") || "display";
+
+  if (mode === "register") {
+    document.getElementById("screen-register").style.display = "flex";
+    if (!isFirebaseOk) document.getElementById("setup-warning").style.display = "flex";
+    return;
+  }
+
+  document.getElementById("screen-display").style.display = "block";
+
+  if (!isFirebaseOk) {
+    document.getElementById("setup-warning").style.display = "flex";
+    return;
+  }
+
+  generateQR(isSiteOk);
+  startPolling();
+}
+
+/* ── QR Code ── */
+function generateQR(useSiteUrl) {
+  // Se SITE_URL estiver configurado, usa ele. Caso contrário usa a URL atual.
+  const base = useSiteUrl ? SITE_URL : window.location.href.split("?")[0];
+  const regUrl = base + "?mode=register";
+
+  const container = document.getElementById("qr-container");
+  container.innerHTML = "";
+  try {
+    new QRCode(container, {
+      text: regUrl,
+      width: 172,
+      height: 172,
+      colorDark: "#000000",
+      colorLight: "#ffffff",
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  } catch(e) {
+    // fallback image
+    const img = document.createElement("img");
+    img.src = "https://api.qrserver.com/v1/create-qr-code/?size=172x172&data=" + encodeURIComponent(regUrl);
+    img.width = 172; img.height = 172;
+    container.appendChild(img);
+  }
+}
+
+/* ── Polling ── */
+function startPolling() {
+  loadParticipants();
+  pollInterval = setInterval(loadParticipants, 2500);
+}
+
+async function loadParticipants() {
+  try {
+    const list = await db.get();
+    participants = list;
+    renderDisplay();
+  } catch(e) {
+    console.warn("Erro ao buscar participantes:", e);
+  }
+}
+
+/* ── Render display ── */
+function renderDisplay() {
+  const n = participants.length;
+
+  // Counter
+  const counterEl = document.getElementById("counter");
+  counterEl.textContent = n;
+  counterEl.className = "counter-num" + (n > 0 ? " active" : "");
+
+  // Status text
+  document.getElementById("qr-status-text").textContent =
+    n === 0 ? "Aguardando…" :
+    n === 1 ? "1 inscrito" : `${n} inscritos`;
+
+  // State messages
+  if (!isDrawing && !currentWinner) {
+    document.getElementById("state-idle").style.display = n === 0 ? "block" : "none";
+    document.getElementById("state-ready").style.display = n > 0 ? "block" : "none";
+    document.getElementById("state-cycling").style.display = "none";
+    document.getElementById("state-winner").style.display = "none";
+  }
+
+  // Draw button
+  document.getElementById("btn-draw").disabled = isDrawing || n === 0;
+  document.getElementById("btn-draw").textContent =
+    isDrawing ? "Sorteando…" :
+    currentWinner ? "🎲  Sortear Novamente" : "🎲  Iniciar Sorteio";
+  document.getElementById("btn-reset").style.display = n > 0 ? "inline-block" : "none";
+
+  // Names list
+  const listEl = document.getElementById("names-list");
+  if (n === 0) {
+    listEl.innerHTML = '<div class="list-empty">Nenhum inscrito ainda</div>';
+  } else {
+    listEl.innerHTML = participants.map((name, i) => `
+      <div class="name-item">
+        <span class="name-num">${i + 1}</span>
+        <span class="name-text ${currentWinner === name ? 'winner' : ''}">
+          ${currentWinner === name ? "🏆 " : ""}${escHtml(name)}
+        </span>
+      </div>
+    `).join("");
+    listEl.scrollTop = listEl.scrollHeight;
+  }
+}
+
+/* ── Draw ── */
+function startDraw() {
+  if (!participants.length || isDrawing) return;
+  isDrawing = true;
+  currentWinner = null;
+
+  document.getElementById("state-idle").style.display = "none";
+  document.getElementById("state-ready").style.display = "none";
+  document.getElementById("state-winner").style.display = "none";
+  document.getElementById("state-cycling").style.display = "block";
+  document.getElementById("btn-draw").disabled = true;
+  document.getElementById("btn-draw").textContent = "Sorteando…";
+
+  const total = 3400;
+  let elapsed = 0;
+
+  function step(delay) {
+    const idx = Math.floor(Math.random() * participants.length);
+    const el = document.getElementById("cycling-name");
+    el.textContent = participants[idx];
+    // re-trigger animation
+    el.style.animation = "none";
+    void el.offsetWidth;
+    el.style.animation = "cycleFlip .13s ease forwards";
+
+    elapsed += delay;
+    if (elapsed >= total) {
+      finishDraw();
+      return;
+    }
+    const prog = elapsed / total;
+    const next = prog > .75 ? 360 : prog > .55 ? 210 : prog > .3 ? 130 : 90;
+    setTimeout(() => step(next), next);
+  }
+  step(90);
+}
+
+function finishDraw() {
+  const winner = participants[Math.floor(Math.random() * participants.length)];
+  currentWinner = winner;
+  isDrawing = false;
+
+  document.getElementById("state-cycling").style.display = "none";
+  document.getElementById("state-winner").style.display = "block";
+  document.getElementById("winner-name").textContent = winner;
+  document.getElementById("winner-name").style.fontSize =
+    winner.length > 22 ? "32px" : winner.length > 15 ? "42px" : "54px";
+
+  document.getElementById("btn-draw").disabled = false;
+  document.getElementById("btn-draw").textContent = "🎲  Sortear Novamente";
+
+  renderDisplay();
+  launchConfetti();
+}
+
+async function resetAll() {
+  if (!confirm("Limpar todos os participantes?")) return;
+  currentWinner = null;
+  isDrawing = false;
+  participants = [];
+  document.getElementById("state-winner").style.display = "none";
+  document.getElementById("state-idle").style.display = "block";
+  try { await db.clear(); } catch {}
+  renderDisplay();
+}
+
+/* ── Confetti ── */
+function launchConfetti() {
+  const colors = ["#FFD700","#FF4E50","#00C9FF","#fff","#B2FF59","#FF80AB","#A78BFA"];
+  const container = document.getElementById("confetti");
+  container.innerHTML = "";
+  for (let i = 0; i < 70; i++) {
+    const p = document.createElement("div");
+    p.className = "conf-particle";
+    const size = 6 + Math.random() * 9;
+    p.style.cssText = `
+      left:${Math.random()*100}%;
+      width:${size}px; height:${size}px;
+      background:${colors[i % colors.length]};
+      border-radius:${i % 3 === 0 ? "50%" : "2px"};
+      animation:conffall ${1.4 + Math.random()*1.6}s ${Math.random()*.8}s ease-in forwards;
+    `;
+    container.appendChild(p);
+  }
+  setTimeout(() => { container.innerHTML = ""; }, 4500);
+}
+
+/* ── Register ── */
+async function submitName() {
+  const input = document.getElementById("reg-input");
+  const errorEl = document.getElementById("reg-error");
+  const btn = document.getElementById("btn-register");
+  const name = input.value.trim();
+
+  if (!name) return;
+
+  btn.disabled = true;
+  btn.textContent = "Registrando…";
+  errorEl.style.display = "none";
+
+  try {
+    const list = await db.get();
+    if (list.map(n => n.toLowerCase()).includes(name.toLowerCase())) {
+      errorEl.textContent = "⚠ Este nome já está na lista!";
+      errorEl.style.display = "block";
+      btn.disabled = false;
+      btn.textContent = "Quero Participar →";
+      return;
+    }
+    await db.add(name);
+    document.getElementById("reg-form-wrap").style.display = "none";
+    document.getElementById("success-name").textContent = name;
+    const s = document.getElementById("reg-success");
+    s.style.display = "flex";
+    s.style.animation = "successPop .5s cubic-bezier(.34,1.56,.64,1) forwards";
+  } catch(e) {
+    errorEl.textContent = "⚠ Erro ao conectar. Tente novamente.";
+    errorEl.style.display = "block";
+    btn.disabled = false;
+    btn.textContent = "Quero Participar →";
+  }
+}
+
+/* ── Util ── */
+function escHtml(str) {
+  return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+/* ── Boot ── */
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
